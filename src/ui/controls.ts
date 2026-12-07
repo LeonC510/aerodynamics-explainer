@@ -268,7 +268,7 @@ export function mountControls(root: HTMLElement, sim: Simulation, ui: UiState, o
     });
 
     let statusText = '';
-    if (onGround) statusText = 'Ground contact.';
+    if (onGround) statusText = 'Ground contact';
     else if (sim.memoryNotice !== 'none') {
       const mb = sim.estimatedMemoryBytes / (1024 * 1024);
       const size = mb >= 1000 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
