@@ -1,8 +1,9 @@
 /** Aerodynamic coefficients of the whole aircraft as functions of the flight condition. */
 import {
-  CALIBRATION, CD0, CD_ALPHA, CD_DE, CL_SCALE_START_RAD, DRAG_BLEND_BELOW_STALL_RAD,
+  CALIBRATION, CD0, CD_ALPHA, CD_DE, CL_ALPHA_SEPARATED, CL_SCALE_START_RAD, DRAG_BLEND_BELOW_STALL_RAD,
   IDLE_DRAG_FADE_THROTTLE, STALL_ALPHA_RAD, CHORD, CL_ADOT, CL_ALPHA, CL_DE, CL_Q, CM0, CM_ADOT, CM_ALPHA, CM_DE, CM_Q,
   FLAT_PLATE_CD, FLAT_PLATE_CL, POST_STALL_BLEND_RAD, STABILITY_LINEAR_LIMIT_RAD,
+  REATTACHMENT_ALPHA_RAD, SEPARATION_ALPHA_RAD,
 } from './aircraft';
 import { interp1, type Table1D } from './table';
 
@@ -39,17 +40,21 @@ function liftScale(alpha: number): number {
   return 1 + (CALIBRATION.clMaxScale - 1) * Math.min(Math.max(t, 0), 1);
 }
 
-/** Lift coefficient from angle of attack alone (rad). */
-export function liftCoefficientStatic(alphaIn: number): number {
+/**
+ * Lift coefficient from angle of attack (rad). `flowSeparated` selects the source's
+ * separated-flow column, which is lower between the reattachment and separation angles.
+ */
+export function liftCoefficientStatic(alphaIn: number, flowSeparated = false): number {
   const alpha = wrapAngle(alphaIn);
-  const hi = CL_ALPHA[CL_ALPHA.length - 1][0];
+  const table = flowSeparated ? CL_ALPHA_SEPARATED : CL_ALPHA;
+  const hi = table[table.length - 1][0];
   const scale = alpha <= hi + POST_STALL_BLEND_RAD ? liftScale(Math.min(alpha, hi)) : 1;
   // Past the blend region the flat-plate model applies unscaled; inside it, scale the table part.
   if (alpha > hi && alpha < hi + POST_STALL_BLEND_RAD) {
     const w = (alpha - hi) / POST_STALL_BLEND_RAD;
-    return (1 - w) * CL_ALPHA[CL_ALPHA.length - 1][1] * scale + w * flatPlateLift(alpha);
+    return (1 - w) * table[table.length - 1][1] * scale + w * flatPlateLift(alpha);
   }
-  return extended(CL_ALPHA, 0, flatPlateLift, alpha) * scale;
+  return extended(table, 0, flatPlateLift, alpha) * scale;
 }
 
 /** Drag for a given angle of attack and the static lift coefficient at that angle. */
@@ -79,10 +84,26 @@ export interface StaticCoeffs {
   cd: number;
 }
 
-export function staticCoefficients(alphaIn: number): StaticCoeffs {
+/**
+ * As in the source, drag does not depend on whether the airflow has separated: it is
+ * always set from the attached-flow (column 0) lift.
+ */
+export function staticCoefficients(alphaIn: number, flowSeparated = false): StaticCoeffs {
   const alpha = wrapAngle(alphaIn);
   const cl = liftCoefficientStatic(alpha);
-  return { cl, cd: dragFromLift(alpha, cl) };
+  return { cl: flowSeparated ? liftCoefficientStatic(alpha, true) : cl, cd: dragFromLift(alpha, cl) };
+}
+
+/**
+ * Whether the airflow is separated after reaching this angle of attack, given whether it
+ * was before: JSBSim's aero/stall-hyst-norm. Separates above SEPARATION_ALPHA_RAD,
+ * reattaches below REATTACHMENT_ALPHA_RAD, and otherwise stays as it was.
+ */
+export function nextFlowSeparated(alphaIn: number, flowSeparated: boolean): boolean {
+  const alpha = wrapAngle(alphaIn);
+  if (alpha > SEPARATION_ALPHA_RAD) return true;
+  if (alpha < REATTACHMENT_ALPHA_RAD) return false;
+  return flowSeparated;
 }
 
 /** Extra drag coefficient from a windmilling propeller: full at idle, zero by 10% throttle. */

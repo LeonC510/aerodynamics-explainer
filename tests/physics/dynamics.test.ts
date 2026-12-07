@@ -57,7 +57,7 @@ test('extreme control inputs never produce non-finite state', () => {
     for (const set of [DEFAULT_SETTINGS, ALL_ON]) {
       let s = level(100);
       for (let i = 0; i < 120 * 120 && s.h > 0; i++) s = rk4Step(s, ctl, set, 1 / 120);
-      expect(Object.values(s).every(Number.isFinite)).toBe(true);
+      expect([s.x, s.h, s.vx, s.vz, s.theta, s.q].every(Number.isFinite)).toBe(true);
     }
 });
 test('rk4 step advances position by velocity', () => {
@@ -70,4 +70,19 @@ test('yoke maps to elevator: full back is full up-elevator', () => {
   expect(yokeToElevator(0)).toBeCloseTo(0);
   expect(elevatorToYoke(yokeToElevator(0.37))).toBeCloseTo(0.37);
   expect(elevatorToYoke(yokeToElevator(-0.6))).toBeCloseTo(-0.6);
+});
+
+test('a sharp full-back pull separates the airflow, and it stays separated until the nose is lowered', () => {
+  const pull: Controls = { elevatorRad: ELEVATOR_MIN_RAD, throttle: 0 };
+  let s = level(100);
+  let steps = 0;
+  for (; steps < 120 * 20 && !s.flowSeparated; steps++) s = rk4Step(s, pull, DEFAULT_SETTINGS, 1 / 120);
+  expect(s.flowSeparated).toBe(true);
+  // Holding the yoke back keeps the angle of attack above the reattachment angle.
+  for (let i = 0; i < 120 * 30; i++) s = rk4Step(s, pull, DEFAULT_SETTINGS, 1 / 120);
+  expect(s.flowSeparated).toBe(true);
+  // Full forward yoke lowers the angle of attack below 0.09 rad and the airflow reattaches.
+  const push: Controls = { elevatorRad: ELEVATOR_MAX_RAD, throttle: 0 };
+  for (let i = 0; i < 120 * 10 && s.flowSeparated; i++) s = rk4Step(s, push, DEFAULT_SETTINGS, 1 / 120);
+  expect(s.flowSeparated).toBe(false);
 });

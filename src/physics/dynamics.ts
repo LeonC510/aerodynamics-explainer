@@ -6,7 +6,7 @@
  * state, then applies Newton's second law. Everything the simulator shows comes
  * from integrating what this function returns.
  */
-import { coefficients, staticCoefficients, wrapAngle } from './aero';
+import { coefficients, nextFlowSeparated, staticCoefficients, wrapAngle } from './aero';
 import {
   AERO_REF_IN, CHORD, ELEVATOR_MAX_RAD, ELEVATOR_MIN_RAD, G, MASS, PROP_IN, WING_AREA,
 } from './aircraft';
@@ -26,6 +26,12 @@ export interface State {
   theta: number;
   /** Pitch rate, rad/s, positive nose-up. */
   q: number;
+  /**
+   * The wing's airflow has fully separated (past SEPARATION_ALPHA_RAD) and not yet
+   * reattached (JSBSim's stall hysteresis). Not the same as being past the stall angle.
+   * Updated once per time step, not within it. Omitted: false.
+   */
+  flowSeparated?: boolean;
 }
 
 export interface Controls {
@@ -104,7 +110,7 @@ export function derivatives(s: State, c: Controls, set: Settings): { d: Derivs; 
   }
 
   // 4. First pass without the alpha-rate terms, to estimate how fast the flight path is turning.
-  const st = staticCoefficients(alpha);
+  const st = staticCoefficients(alpha, s.flowSeparated ?? false);
   const first = coefficients({ alpha, alphaDot: 0, q: s.q, de: c.elevatorRad, speed, tailQRatio, throttle: c.throttle }, st);
   const gammaDot = (qS * first.cl + T * Math.sin(alpha) - W * Math.cos(gamma)) / (m * Math.max(speed, 1));
   const alphaDot = s.q - gammaDot;
@@ -135,6 +141,7 @@ export function derivatives(s: State, c: Controls, set: Settings): { d: Derivs; 
 
 function advance(s: State, d: Derivs, dt: number): State {
   return {
+    ...s,
     x: s.x + d.dx * dt,
     h: s.h + d.dh * dt,
     vx: s.vx + d.dvx * dt,
@@ -151,7 +158,7 @@ export function rk4Step(s: State, c: Controls, set: Settings, dt: number): State
   const k3 = derivatives(advance(s, k2, dt / 2), c, set).d;
   const k4 = derivatives(advance(s, k3, dt), c, set).d;
   const mix = (a: number, b: number, cc: number, d: number): number => (a + 2 * b + 2 * cc + d) / 6;
-  return advance(
+  const next = advance(
     s,
     {
       dx: mix(k1.dx, k2.dx, k3.dx, k4.dx),
@@ -163,6 +170,8 @@ export function rk4Step(s: State, c: Controls, set: Settings, dt: number): State
     },
     dt,
   );
+  next.flowSeparated = nextFlowSeparated(next.theta - Math.atan2(next.vz, next.vx), s.flowSeparated ?? false);
+  return next;
 }
 
 /** Yoke position −1 (full forward) .. +1 (full back) to elevator deflection. */

@@ -55,3 +55,23 @@ test('windmilling-propeller drag applies at idle and is gone by 10% throttle', (
   expect(idlePropellerDragCoefficient(0.1)).toBe(0);
   expect(idlePropellerDragCoefficient(1)).toBe(0);
 });
+
+import { nextFlowSeparated, staticCoefficients } from '../../src/physics/aero';
+
+test('with separated airflow, lift follows the source column 1, lower only between the reattachment and separation angles', () => {
+  expect(liftCoefficientStatic(0.28, true)).toBeCloseTo(0.92 * CALIBRATION.clMaxScale, 9);
+  for (const a of [-0.05, 0, 0.09, 0.36, 0.45, 1, -2])
+    expect(liftCoefficientStatic(a, true)).toBeCloseTo(liftCoefficientStatic(a), 9);
+  for (const a of [0.1, 0.16, 0.24, 0.3, 0.34])
+    expect(liftCoefficientStatic(a, true)).toBeLessThan(liftCoefficientStatic(a));
+});
+test('drag does not depend on whether the airflow has separated', () => {
+  for (const a of [0.1, 0.2, 0.3]) expect(staticCoefficients(a, true).cd).toBe(staticCoefficients(a, false).cd);
+});
+test('the airflow separates above 0.36 rad and reattaches only below 0.09 rad', () => {
+  expect(nextFlowSeparated(0.35, false)).toBe(false);
+  expect(nextFlowSeparated(0.37, false)).toBe(true);
+  expect(nextFlowSeparated(0.2, true)).toBe(true);
+  expect(nextFlowSeparated(0.1, true)).toBe(true);
+  expect(nextFlowSeparated(0.08, true)).toBe(false);
+});

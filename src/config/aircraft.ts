@@ -26,14 +26,33 @@ export const MAX_RPM = 2700; // eng_io320.xml <maxrpm>
 export const ELEVATOR_MIN_RAD = (-28 * Math.PI) / 180; // full back yoke
 export const ELEVATOR_MAX_RAD = (23 * Math.PI) / 180; // full forward yoke
 
-// --- Lift: c172p.xml aero/coefficient/CLwbh, column aero/stall-hyst-norm = 0 ---
-// The source's second column (stall hysteresis) is not modelled in this version.
+// --- Lift: c172p.xml aero/coefficient/CLwbh ---
+// The source has two columns, selected by aero/stall-hyst-norm (see SEPARATION_ALPHA_RAD).
+// Column 0: airflow attached, or separating gradually past the stall angle.
 export const CL_ALPHA: Table1D = [
   [-0.09, -0.22], [0.0, 0.25], [0.09, 0.73], [0.1, 0.83], [0.12, 0.92], [0.14, 1.02],
   [0.16, 1.08], [0.17, 1.13], [0.19, 1.19], [0.21, 1.25], [0.24, 1.35], [0.26, 1.44],
   [0.28, 1.47], [0.3, 1.43], [0.32, 1.38], [0.34, 1.3], [0.36, 1.15],
 ];
-/** Angle of attack of peak lift in CL_ALPHA. */
+// Column 1: airflow fully separated, until it reattaches. Lower than column 0 between the
+// reattachment and separation angles, equal outside them.
+export const CL_ALPHA_SEPARATED: Table1D = [
+  [-0.09, -0.22], [0.0, 0.25], [0.09, 0.73], [0.1, 0.78], [0.12, 0.79], [0.14, 0.81],
+  [0.16, 0.82], [0.17, 0.83], [0.19, 0.85], [0.21, 0.86], [0.24, 0.88], [0.26, 0.9],
+  [0.28, 0.92], [0.3, 0.95], [0.32, 0.99], [0.34, 1.05], [0.36, 1.15],
+];
+/**
+ * c172p.xml <hysteresis_limits>. Between STALL_ALPHA_RAD and this angle the wing is stalled
+ * and its airflow separates gradually (column 0). Above this angle the separation is
+ * complete (the stall break) and lift follows column 1 until the airflow reattaches.
+ */
+export const SEPARATION_ALPHA_RAD = 0.36;
+/** c172p.xml <hysteresis_limits> min: below this angle separated airflow reattaches. */
+export const REATTACHMENT_ALPHA_RAD = 0.09;
+/**
+ * The stall (critical) angle of attack: where CL_ALPHA peaks, and c172p.xml <alphalimits> max.
+ * Beyond it, more angle of attack means less lift.
+ */
 export const STALL_ALPHA_RAD = 0.28;
 
 // --- Drag: c172p.xml aero/coefficient/CDwbh, flap column 0 ---
