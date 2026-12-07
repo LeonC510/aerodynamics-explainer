@@ -106,7 +106,16 @@ export function mountControls(root: HTMLElement, sim: Simulation, ui: UiState, o
       ${SETTINGS.map((s) => toggleWithInfo(`data-setting="${s.key}"`, s.label, s.hint)).join('')}
     </details>
 
-    <p class="credit">Made with ❤️ & ✈️ by <a href="https://tianxiaocao.com" target="_blank" rel="noopener">Tianxiao</a></p>
+    <footer class="credit">
+      <p>Made with ❤️ & ✈️ by <a href="https://tianxiaocao.com" target="_blank" rel="noopener">Tianxiao</a></p>
+      <p class="credit-heading">With support from:</p>
+      <ul>
+        <li><a href="https://github.com/JSBSim-Team/jsbsim/tree/master/aircraft/c172p" target="_blank" rel="noopener">JSBSim Cessna 172P model</a></li>
+        <li><a href="https://github.com/JSBSim-Team/jsbsim/blob/master/engine/eng_io320.xml" target="_blank" rel="noopener">JSBSim IO-320 engine data</a></li>
+        <li><a href="https://github.com/JSBSim-Team/jsbsim/blob/master/engine/prop_75in2f.xml" target="_blank" rel="noopener">JSBSim 75" propeller data</a></li>
+        <li><a href="https://www.172guide.com/models/172P-85.htm" target="_blank" rel="noopener">The Cessna 172 Guide</a></li>
+      </ul>
+    </footer>
   `;
 
   const $ = <T extends HTMLElement>(sel: string): T => root.querySelector<T>(sel)!;
