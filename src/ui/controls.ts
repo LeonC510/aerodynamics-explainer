@@ -119,14 +119,37 @@ export function mountControls(root: HTMLElement, sim: Simulation, ui: UiState, o
   const status = $('#status');
   const forecast = $<HTMLInputElement>('#forecast');
 
-  yoke.addEventListener('input', () => {
-    sim.setElevator(yokeToElevator(Number(yoke.value)));
+  // Pitch and throttle apply once, when the slider is released (or per key press), so one drag
+  // makes one control change. While dragging, only the readout follows the thumb.
+  const dragging = new Set<HTMLInputElement>();
+  // Applies a slider's value, unless it already matches the simulation (so release and the
+  // change event, in whichever order they arrive, log one change).
+  const commit = (slider: HTMLInputElement): void => {
+    dragging.delete(slider);
+    if (slider === yoke) {
+      const rad = yokeToElevator(Number(yoke.value));
+      if (Math.abs(rad - sim.controls.elevatorRad) < 1e-9) return;
+      sim.setElevator(rad);
+    } else {
+      const x = Number(throttle.value) / 100;
+      if (Math.abs(x - sim.controls.throttle) < 1e-9) return;
+      sim.setThrottle(x);
+    }
     onChange();
-  });
-  throttle.addEventListener('input', () => {
-    sim.setThrottle(Number(throttle.value) / 100);
-    onChange();
-  });
+  };
+  const endDrag = (): void => {
+    for (const slider of [...dragging]) commit(slider);
+    sync();
+  };
+  for (const type of ['pointerup', 'pointercancel', 'blur'] as const) window.addEventListener(type, endDrag);
+  for (const slider of [yoke, throttle]) {
+    slider.addEventListener('pointerdown', () => dragging.add(slider));
+    slider.addEventListener('input', () => {
+      if (dragging.has(slider)) sync();
+      else commit(slider); // keyboard
+    });
+    slider.addEventListener('change', () => commit(slider));
+  }
   // Fine-adjust buttons: one small step per press, repeating while held.
   const fineActions: Record<string, () => void> = {
     // Positive elevator is trailing edge down, which is what pushing forward does.
@@ -202,14 +225,17 @@ export function mountControls(root: HTMLElement, sim: Simulation, ui: UiState, o
 
   /** Copies the simulation's state into the widgets. Cheap; called every frame. */
   function sync(): void {
+    // A slider being dragged keeps its thumb, and its readout shows the value it will apply.
+    const yokeDragging = dragging.has(yoke) || yoke.matches(':active');
     const yokeValue = elevatorToYoke(sim.controls.elevatorRad).toFixed(3);
-    if (document.activeElement !== yoke || Math.abs(Number(yoke.value) - Number(yokeValue)) > 0.0015) yoke.value = yokeValue;
-    const deg = radToDeg(sim.controls.elevatorRad);
+    if (!yokeDragging && (document.activeElement !== yoke || Math.abs(Number(yoke.value) - Number(yokeValue)) > 0.0015)) yoke.value = yokeValue;
+    const deg = radToDeg(yokeDragging ? yokeToElevator(Number(yoke.value)) : sim.controls.elevatorRad);
     const yokeText = `Elevator <b>${Math.abs(deg).toFixed(1)}°</b> ${deg < -0.05 ? 'up' : deg > 0.05 ? 'down' : ''}`;
     if (yokeReadout.innerHTML !== yokeText) yokeReadout.innerHTML = yokeText;
 
-    const pct = sim.controls.throttle * 100;
-    if (Math.abs(Number(throttle.value) - pct) > 0.051) throttle.value = pct.toFixed(1);
+    const throttleDragging = dragging.has(throttle) || throttle.matches(':active');
+    const pct = throttleDragging ? Number(throttle.value) : sim.controls.throttle * 100;
+    if (!throttleDragging && Math.abs(Number(throttle.value) - pct) > 0.051) throttle.value = pct.toFixed(1);
     const throttleText = `<b>${pct.toFixed(1)}%</b>`;
     if (throttleReadout.innerHTML !== throttleText) throttleReadout.innerHTML = throttleText;
 
