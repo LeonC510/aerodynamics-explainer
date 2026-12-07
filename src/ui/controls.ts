@@ -23,14 +23,27 @@ const ICON = {
   down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.3" fill="currentColor"/></svg>',
   reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.3-5.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4.5 3.5v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 } as const;
 
 const SETTINGS: readonly { key: keyof Settings; label: string; hint: string }[] = [
-  { key: 'altitudeEffects', label: 'Altitude affects air density and power', hint: 'Off: sea-level air at every altitude.' },
-  { key: 'thrustFallsWithSpeed', label: 'Thrust falls with airspeed (fixed-pitch propeller)', hint: 'Off: idealised thrust, the same at any speed.' },
-  { key: 'powerPitchCoupling', label: 'Power changes pitch the nose', hint: 'Off: thrust acts through the centre of gravity.' },
+  { key: 'altitudeEffects', label: 'Simulate density changes with altitude', hint: 'Sea-level density at every altitude if not selected.' },
+  { key: 'thrustFallsWithSpeed', label: 'Thrust falls with airspeed', hint: 'Realistic behavior for fixed-pitch propeller; idealized stable thrust if not selected.' },
+  { key: 'powerPitchCoupling', label: 'Power changes pitch', hint: 'Simulate realistic thrust-pitch coupling.' },
 ];
+
+let tipCount = 0;
+
+/** A checkbox toggle with an info icon beside it; the hint shows only while the icon is hovered or focused. */
+function toggleWithInfo(inputAttrs: string, label: string, hint: string): string {
+  const id = `tip-${++tipCount}`;
+  return `<div class="check-row">
+    <label class="check"><input type="checkbox" ${inputAttrs} /><span>${label}</span></label>
+    <span class="info" tabindex="0" role="button" aria-label="About: ${label}" aria-describedby="${id}">${ICON.info}</span>
+    <span class="tip" role="tooltip" id="${id}">${hint}</span>
+  </div>`;
+}
 
 export function mountControls(root: HTMLElement, sim: Simulation, ui: UiState, onChange: () => void): { sync(): void } {
   root.innerHTML = `
@@ -78,7 +91,7 @@ export function mountControls(root: HTMLElement, sim: Simulation, ui: UiState, o
 
     <div class="group">
       <h2>Trajectory</h2>
-      <label class="check"><input id="forecast" type="checkbox" /><span>Show forecast<small>Where the current pitch and throttle settings lead.</small></span></label>
+      ${toggleWithInfo('id="forecast"', 'Show forecast', 'Predicted path until stable flight')}
     </div>
 
     <div class="group">
@@ -90,8 +103,10 @@ export function mountControls(root: HTMLElement, sim: Simulation, ui: UiState, o
 
     <details>
       <summary>Advanced settings</summary>
-      ${SETTINGS.map((s) => `<label class="check"><input type="checkbox" data-setting="${s.key}" /><span>${s.label}<small>${s.hint}</small></span></label>`).join('')}
+      ${SETTINGS.map((s) => toggleWithInfo(`data-setting="${s.key}"`, s.label, s.hint)).join('')}
     </details>
+
+    <p class="credit">Made with ❤️ & ✈️ by <a href="https://tianxiaocao.com" target="_blank" rel="noopener">Tianxiao</a></p>
   `;
 
   const $ = <T extends HTMLElement>(sel: string): T => root.querySelector<T>(sel)!;
@@ -218,7 +233,7 @@ export function mountControls(root: HTMLElement, sim: Simulation, ui: UiState, o
     });
 
     let statusText = '';
-    if (onGround) statusText = 'Ground contact. Press Reset.';
+    if (onGround) statusText = 'Ground contact.';
     else if (sim.memoryNotice !== 'none') {
       const mb = sim.estimatedMemoryBytes / (1024 * 1024);
       const size = mb >= 1000 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
